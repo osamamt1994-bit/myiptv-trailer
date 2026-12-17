@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- =====================================================
+     صفحة التريلر الوسيطة لتطبيق MyIPTV
+     يوتيوب يرفض التشغيل داخل تطبيقات شاشة سامسونج مباشرة (خطأ 153)،
+     لأنه يشترط أن يأتي الطلب من موقع إنترنت. هذه الصفحة هي ذلك الموقع:
+     التطبيق يفتحها ويرسل لها رقم الفيديو (?v=...)، وهي تشغّله من يوتيوب
+     وتخبر التطبيق متى بدأ التريلر ومتى انتهى أو فشل.
+     لا تحتوي أي بيانات خاصة.
+     ===================================================== -->
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>MyIPTV trailer</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+    #player { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <div id="player"></div>
+  <script>
+    // نرسل حالة التريلر إلى التطبيق
+    function tell(event, info) {
+      try {
+        parent.postMessage(JSON.stringify({ source: 'myiptv-trailer', event: event, info: info }), '*');
+      } catch (e) { /* لا شيء */ }
+    }
+
+    var match = location.search.match(/[?&]v=([A-Za-z0-9_-]{6,20})/);
+    var videoId = match ? match[1] : '';
+    if (!videoId) tell('error', 'no-video');
+
+    function onYouTubeIframeAPIReady() {
+      if (!videoId) return;
+      new YT.Player('player', {
+        width: '100%',
+        height: '100%',
+        videoId: videoId,
+        host: 'https://www.youtube.com',
+        playerVars: {
+          autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0,
+          iv_load_policy: 3, modestbranding: 1, playsinline: 1, cc_load_policy: 0,
+          origin: location.origin
+        },
+        events: {
+          onReady: function (e) { e.target.playVideo(); },
+          onStateChange: function (e) {
+            if (e.data === 1) tell('playing');
+            else if (e.data === 0) tell('ended');
+          },
+          onError: function (e) { tell('error', e.data); }
+        }
+      });
+    }
+
+    // نسمع أوامر التطبيق (إيقاف)
+    window.addEventListener('message', function (e) {
+      if (e.data === 'myiptv-stop') {
+        var frame = document.querySelector('iframe');
+        if (frame) frame.src = 'about:blank';
+      }
+    });
+
+    var tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = function () { tell('error', 'api-load'); };
+    document.head.appendChild(tag);
+  </script>
+</body>
+</html>
